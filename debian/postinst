@@ -85,6 +85,12 @@ if [ "$(dpkg-divert --listpackage "$SLP" 2>/dev/null || true)" = "juno-kde-fanco
 fi
 
 if [ -d /run/systemd/system ]; then
+    # daemon-reload stops a running fancontrol if the drop-in binds it to a
+    # device that udev has not tagged yet, so tag the device first.
+    if [ -e /sys/devices/platform/clevofan ]; then
+        { udevadm control --reload && timeout 60 udevadm trigger --settle /sys/devices/platform/clevofan; } \
+            || echo "juno-kde-fancontrol: udev trigger of clevofan failed" >&2
+    fi
     # A failed reload must not abort the install, but it must not vanish either.
     systemctl daemon-reload \
         || echo "juno-kde-fancontrol: systemctl daemon-reload failed" >&2

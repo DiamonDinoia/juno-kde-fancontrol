@@ -32,7 +32,7 @@ flock -n 9 || { echo "another sweep holds $LOCK -- refusing to run"; exit 1; }
 BK=$(mktemp -d)
 OUT=$(mktemp -d)
 FILES=(backend/fancore.py backend/ktheme.py backend/sysmon.py juno-fancontrol-apply fan-profile fan-calibrate app.py fancurve.py tray.py
-       systemd/30-juno-fancontrol.conf debian/install debian/postinst debian/prerm install.sh)
+       systemd/30-juno-fancontrol.conf systemd/90-juno-fancontrol.rules debian/install debian/postinst debian/prerm install.sh)
 save()    { for f in "${FILES[@]}"; do mkdir -p "$BK/$(dirname "$f")"; cp "$f" "$BK/$f"; done; }
 restore() { find . -name __pycache__ -type d -prune -exec rm -rf {} + ; for f in "${FILES[@]}"; do cp "$BK/$f" "$f"; done; }
 trap 'restore; rm -rf "$BK" "$OUT"; echo "[trap] tree restored"' EXIT
@@ -51,6 +51,16 @@ syslane() {  # -> space-separated failed static systemd/packaging checks (host-s
     grep -qx 'StartLimitIntervalSec=180' systemd/30-juno-fancontrol.conf || s+="dropin-startlimit-interval "
     grep -qx 'StartLimitBurst=3' systemd/30-juno-fancontrol.conf || s+="dropin-startlimit-burst "
     grep -qx 'PrivateDevices=no' systemd/30-juno-fancontrol.conf || s+="dropin-devices-hidden "
+    grep -qx 'BindsTo=sys-devices-platform-clevofan.device' systemd/30-juno-fancontrol.conf || s+="dropin-bindsto-device "
+    grep -qx 'After=sys-devices-platform-clevofan.device' systemd/30-juno-fancontrol.conf || s+="dropin-after-device "
+    grep -q 'SYSTEMD_WANTS}+="fancontrol.service"' systemd/90-juno-fancontrol.rules || s+="udev-wants-missing "
+    grep -q 'systemd/90-juno-fancontrol.rules' debian/install || s+="udev-rule-not-shipped "
+    grep -qx 'SUBSYSTEM=="platform", KERNEL=="clevofan", TAG+="systemd"' systemd/90-juno-fancontrol.rules || s+="udev-tag-missing "
+    grep -q 'TEST=="/etc/systemd/system/multi-user.target.wants/fancontrol.service", ENV{SYSTEMD_WANTS}' systemd/90-juno-fancontrol.rules || s+="udev-wants-ungated "
+    grep -q 'RUN+="/usr/bin/systemctl reset-failed fancontrol.service"' systemd/90-juno-fancontrol.rules || s+="udev-reset-failed-missing "
+    awk '/udevadm trigger --settle/{t=1} /systemctl daemon-reload/{exit !t}' debian/postinst || s+="postinst-trigger-after-reload "
+    grep -q '/etc/udev/rules.d/90-juno-fancontrol.rules' install.sh || s+="installsh-rule-missing "
+    awk '/udevadm trigger --settle/{t=1} /systemctl daemon-reload$/{exit !t}' install.sh || s+="installsh-trigger-after-reload "
     grep -q 'systemd/fancontrol-sleep-noop' debian/install || s+="noop-not-shipped "
     ! grep -q 'systemd/fancontrol-resume' debian/install || s+="resume-hook-still-installed "
     grep -q 'dpkg-divert --package juno-kde-fancontrol --add' debian/postinst || s+="divert-missing "
@@ -325,6 +335,29 @@ mutate M64-apply-no-reset-failed juno-fancontrol-apply \
     '/reset-failed fancontrol.service/d'
 mutate M65-profile-no-reset-failed fan-profile \
     '/reset-failed fancontrol.service/d'
+# clevofan going away must stop fancontrol.service cleanly (BindsTo/After on
+# its device unit) rather than crash it into the loop above, and the udev
+# rule must both ship and pull the unit back in once the device returns.
+mutate M66-dropin-bindsto-dropped systemd/30-juno-fancontrol.conf \
+    '/^BindsTo=sys-devices-platform-clevofan.device$/d'
+mutate M67-dropin-after-device-dropped systemd/30-juno-fancontrol.conf \
+    '/^After=sys-devices-platform-clevofan.device$/d'
+mutate M68-udev-rule-not-shipped debian/install \
+    '/systemd\/90-juno-fancontrol.rules/d'
+mutate M69-udev-wants-dropped systemd/90-juno-fancontrol.rules \
+    '/SYSTEMD_WANTS}+=/d'
+mutate M70-udev-tag-dropped systemd/90-juno-fancontrol.rules \
+    '/KERNEL=="clevofan", TAG+="systemd"$/d'
+mutate M71-udev-wants-ungated systemd/90-juno-fancontrol.rules \
+    's|TEST=="[^"]*", ||'
+mutate M72-udev-reset-failed-dropped systemd/90-juno-fancontrol.rules \
+    '/reset-failed fancontrol.service/d'
+mutate M73-postinst-trigger-dropped debian/postinst \
+    '/udevadm trigger --settle/d'
+mutate M74-installsh-rule-dropped install.sh \
+    '/\/etc\/udev\/rules.d\/90-juno/d'
+mutate M75-installsh-trigger-dropped install.sh \
+    '/udevadm trigger --settle/d'
 # Packaging: the no-op hook must ship, the old resume hook must not come back,
 # and the diversion must be addable, removable and warned about.
 mutate M46-noop-not-shipped debian/install \

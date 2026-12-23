@@ -23,6 +23,8 @@ install -m755 "$SELF/fan-calibrate" /usr/local/bin/fan-calibrate
 sed 's|/usr/bin/fan-profile|/usr/local/bin/fan-profile|' \
     "$SELF/systemd/30-juno-fancontrol.conf" \
     | install -D -m644 /dev/stdin "$DROPIN/30-juno-fancontrol.conf"
+install -D -m644 "$SELF/systemd/90-juno-fancontrol.rules" \
+    /etc/udev/rules.d/90-juno-fancontrol.rules
 # No resume hook here or in the deb: clevofan's PM notifier re-asserts the
 # manual duty after S3/S4, so restarting fancontrol on resume only blips 255.
 # (The deb additionally dpkg-diverts the fancontrol package's own hook over
@@ -63,7 +65,14 @@ done
 
 # `[[ ]] && cmd` as the last statement of a set -e script exits 1 when the
 # test is false, which is exactly the container case. Use an if.
-if [[ -d /run/systemd/system ]]; then systemctl daemon-reload; fi
+if [[ -d /run/systemd/system ]]; then
+    # Tag the device before the reload, as debian/postinst does.
+    if [[ -e /sys/devices/platform/clevofan ]]; then
+        udevadm control --reload
+        udevadm trigger --settle /sys/devices/platform/clevofan
+    fi
+    systemctl daemon-reload
+fi
 
 echo "installed:"
 echo "  fan CLI  /usr/local/bin/fan-profile, /usr/local/bin/fan-calibrate"

@@ -1,0 +1,14 @@
+# Shipped by juno-kde-fancontrol. Tags the clevofan platform device so
+# systemd tracks it as sys-devices-platform-clevofan.device -- the
+# BindsTo=/After= target in fancontrol.service's drop-in -- and starts
+# fancontrol.service whenever the device (re)appears: module reload, a dkms
+# rebuild, or a package upgrade. Platform devices are not auto-tagged by the
+# stock 99-systemd.rules (only tty/block/net/sound are), so the tag has to
+# come from here.
+ACTION=="remove", GOTO="juno_fancontrol_end"
+SUBSYSTEM=="platform", KERNEL=="clevofan", TAG+="systemd"
+# `fan-profile auto` disables the unit: the device must not start it again.
+SUBSYSTEM=="platform", KERNEL=="clevofan", TEST=="/etc/systemd/system/multi-user.target.wants/fancontrol.service", ENV{SYSTEMD_WANTS}+="fancontrol.service"
+# Each reload is one start: without this, StartLimitBurst refuses the third in 180 s.
+SUBSYSTEM=="platform", KERNEL=="clevofan", ACTION=="add", RUN+="/usr/bin/systemctl reset-failed fancontrol.service"
+LABEL="juno_fancontrol_end"

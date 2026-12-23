@@ -1,3 +1,25 @@
+juno-kde-fancontrol (0.6.3+diamon7) unstable; urgency=medium
+
+  * fancontrol.service did not follow the clevofan device: unloading the
+    module (a package upgrade, RELOAD.sh, a dkms rebuild) made the live
+    daemon error on the vanished hwmon files, exit non-zero, and crash-loop
+    through ExecStartPre's regen/--check until StartLimitBurst=3 parked the
+    unit "failed" -- where it then stayed even after the module reloaded at
+    a new hwmon index (e.g. hwmon9 -> hwmon8), since fan-profile regen only
+    ever runs inside ExecStartPre and nothing re-triggered a start. Fans then
+    ran on the silent EC curve. The drop-in now BindsTo=/After= the clevofan
+    platform device unit, so it stops cleanly on removal instead of crashing
+    into the limit, and a new udev rule (systemd/90-juno-fancontrol.rules)
+    tags that device "systemd" and SYSTEMD_WANTS=fancontrol.service on add,
+    so the unit starts again -- through the same ExecStartPre chain that
+    re-resolves the hwmon index -- once the module is back. Only an enabled
+    unit is started, and each add resets the start limit. postinst and
+    install.sh tag the device before daemon-reload, which otherwise stops a
+    running daemon. Checks: systemd-analyze verify, udevadm verify,
+    tests/mutate.sh M66-M75.
+
+ -- Marco Barbone <mbarbone@flatironinstitute.org>  Wed, 23 Dec 2026 18:05:06 -0500
+
 juno-kde-fancontrol (0.6.3+diamon6) unstable; urgency=medium
 
   * The settings window keeps the GPU curve on a reload. Every reload wrote

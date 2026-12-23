@@ -61,6 +61,7 @@ for f in /usr/lib/juno-kde-fancontrol/app.py \
          /usr/bin/fan-profile \
          /usr/bin/fan-calibrate \
          /usr/lib/systemd/system/fancontrol.service.d/30-juno-fancontrol.conf \
+         /usr/lib/udev/rules.d/90-juno-fancontrol.rules \
          /usr/share/juno-kde-fancontrol/fancontrol-sleep-noop \
          /usr/share/juno-kde-fancontrol/rapl-readable.rules \
          /etc/xdg/autostart/juno-fan-monitor.desktop \
